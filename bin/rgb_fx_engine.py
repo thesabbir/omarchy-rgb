@@ -11,6 +11,8 @@ import json
 import math
 import os
 import signal
+import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -285,6 +287,7 @@ class Engine:
         self.level = None        # brightness, glided
         self.btsub_ms = 0
         self.delay = 0.0
+        self.last_rescan = 0.0
 
     # ---------- OpenRGB ----------
     def connect(self):
@@ -326,6 +329,8 @@ class Engine:
         """Re-read OpenRGB: pick up devices it found late or lost, and take
         back any device a profile load switched out of Direct mode."""
         self.client.update()
+        if self.needs_rescan():
+            return
         if self.device_signature() != self.signature:
             log("device list changed")
             self.take_over()
@@ -333,6 +338,43 @@ class Engine:
         for d, *_ in self.layout.devices:
             if self.direct(d):
                 log("re-took", d.name)
+
+    def needs_rescan(self):
+        """OpenRGB 1.1 never notices hotplug. The strip hangs off the monitor's
+        USB hub, so it vanishes whenever the monitor powers off and comes back
+        as a new hidraw node, while OpenRGB keeps writing to the dead one. Ask
+        it to rescan when it holds a deleted HID handle, or when a strip is
+        plugged in that it doesn't list."""
+        now = time.monotonic()
+        if now - self.last_rescan < 20:
+            return False
+        why = None
+        try:
+            pid = subprocess.run(["pgrep", "-xo", "openrgb"], capture_output=True, text=True).stdout.split()
+            fd_dir = f"/proc/{pid[0]}/fd" if pid else None
+            for fd in os.listdir(fd_dir) if fd_dir else ():
+                try:
+                    target = os.readlink(f"{fd_dir}/{fd}")
+                except OSError:
+                    continue
+                if target.startswith("/dev/hidraw") and target.endswith("(deleted)"):
+                    why = "OpenRGB holds an unplugged device"
+                    break
+            if not why and self.layout and not self.layout.found["strip"]:
+                for h in os.listdir("/sys/class/hidraw"):
+                    with open(f"/sys/class/hidraw/{h}/device/uevent") as f:
+                        if "ROBOBLOQ" in f.read():
+                            why = "strip plugged in but not detected"
+                            break
+        except OSError:
+            return False
+        if not why:
+            return False
+        self.last_rescan = now
+        log(f"{why}: asking OpenRGB to rescan")
+        with socket.create_connection(("127.0.0.1", 6742), timeout=2) as sk:
+            sk.sendall(b"ORGB" + struct.pack("<III", 0, 140, 0))  # REQUEST_RESCAN_DEVICES
+        return True
 
     def release(self):
         if self.client:
