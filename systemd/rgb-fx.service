@@ -1,0 +1,15 @@
+[Unit]
+Description=rgb-fx: moods and music-reactive case lighting via OpenRGB
+After=graphical-session.target pipewire.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.config/omarchy/plugins/sabbir.rgb/bin/rgb-fx _run
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=8
+Nice=5
+
+[Install]
+WantedBy=graphical-session.target

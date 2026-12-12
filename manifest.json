@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "sabbir.rgb",
+  "name": "Lights",
+  "version": "1.0.0",
+  "author": "sabbir",
+  "description": "Case lighting through OpenRGB: moods, music-reactive effects, brightness and speed for the RAM, fans and monitor strip.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Rgb.qml" },
+  "barWidget": {
+    "displayName": "Lights",
+    "description": "RGB moods and music sync; right-click turns it on or off",
+    "category": "Tools",
+    "defaultSection": "right",
+    "allowMultiple": false,
+    "aliases": ["rgb", "openrgb", "lights", "led", "music lights", "mood"]
+  }
+}
